@@ -1,0 +1,596 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ImpactRefer | Holo-Deck v2</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Rajdhani', 'sans-serif'],
+          mono: ['JetBrains Mono', 'monospace'],
+        },
+        colors: {
+          void: '#030508',
+          glass: 'rgba(20, 30, 40, 0.6)',
+          neonBlue: '#00f3ff',
+          neonGreen: '#00ff9d',
+          neonRed: '#ff0055',
+        },
+        animation: {
+          'scan': 'scan 4s linear infinite',
+          'pulse-glow': 'pulseGlow 2s ease-in-out infinite',
+        },
+        keyframes: {
+          scan: {
+            '0%': { transform: 'translateY(-100%)' },
+            '100%': { transform: 'translateY(100%)' }
+          },
+          pulseGlow: {
+            '0%, 100%': { opacity: 1, filter: 'brightness(1)' },
+            '50%': { opacity: 0.8, filter: 'brightness(1.5)' }
+          }
+        }
+      }
+    }
+  }
+</script>
+
+<style>
+  body {
+    background-color: #030508;
+    background-image: 
+      linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    color: #e0f7fa;
+    overflow-x: hidden;
+  }
+
+  /* --- HOLOGRAPHIC UI --- */
+  .holo-card {
+    background: rgba(10, 15, 25, 0.7);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(0, 243, 255, 0.1);
+    box-shadow: 0 0 20px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.05);
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .holo-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0, 243, 255, 0.5), transparent);
+  }
+
+  .holo-card::after {
+    content: "SYSTEM_READY";
+    position: absolute;
+    bottom: 4px; right: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: rgba(0, 243, 255, 0.2);
+  }
+
+  /* --- 3D ENGINE --- */
+  .iso-container {
+    perspective: 1000px;
+    transform-style: preserve-3d;
+    height: 350px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .iso-scene {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    transform-style: preserve-3d;
+    transform: rotateX(60deg) rotateZ(-45deg);
+    transition: transform 0.1s ease-out;
+  }
+
+  .iso-layer {
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    background: rgba(0, 243, 255, 0.05);
+    border: 2px solid rgba(0, 243, 255, 0.2);
+    box-shadow: 0 0 15px rgba(0, 243, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-style: preserve-3d;
+    transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  .iso-layer:hover {
+    background: rgba(0, 243, 255, 0.1);
+    border-color: rgba(0, 243, 255, 0.5);
+  }
+
+  .layer-label {
+    transform: rotateZ(45deg) rotateX(-60deg) translateZ(20px);
+    font-family: 'JetBrains Mono';
+    font-weight: 800;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px currentColor;
+    pointer-events: none;
+    background: rgba(0,0,0,0.8);
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid currentColor;
+  }
+
+  /* Specific Layer Styles */
+  .layer-1 { width: 240px; height: 240px; transform: translateZ(0px); color: #3b82f6; border-color: #3b82f6; left: -20px; top: -20px; }
+  .layer-2 { width: 180px; height: 180px; transform: translateZ(60px); color: #8b5cf6; border-color: #8b5cf6; left: 10px; top: 10px; }
+  .layer-3 { width: 120px; height: 120px; transform: translateZ(120px); color: #10b981; border-color: #10b981; left: 40px; top: 40px; }
+
+  /* Particles */
+  .particle {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    background: #fff;
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 0 10px white;
+  }
+
+  /* Scanline Overlay */
+  .scanline {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: linear-gradient(to bottom, transparent 50%, rgba(0,0,0,0.2) 51%);
+    background-size: 100% 4px;
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0.3;
+  }
+</style>
+</head>
+
+<body class="flex flex-col min-h-screen">
+
+<div class="scanline"></div>
+
+<!-- HEADER -->
+<header class="border-b border-white/10 bg-void/80 backdrop-blur-md sticky top-0 z-50">
+  <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+    <div class="flex items-center gap-4">
+      <div class="relative w-10 h-10 flex items-center justify-center bg-white/5 rounded border border-white/10 overflow-hidden group">
+        <div class="absolute inset-0 bg-neonBlue/20 translate-y-full group-hover:translate-y-0 transition-transform"></div>
+        <span class="font-mono font-bold text-neonBlue text-xl">IR</span>
+      </div>
+      <div>
+        <h1 class="font-sans font-bold text-xl tracking-wider uppercase">Impact<span class="text-neonBlue">Refer</span></h1>
+        <p class="font-mono text-[10px] text-slate-500 tracking-widest">v2.0 // HOLO_DECK_READY</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="hidden md:flex items-center gap-2 px-3 py-1 bg-neonGreen/10 border border-neonGreen/20 rounded text-neonGreen text-xs font-mono">
+        <span class="w-2 h-2 bg-neonGreen rounded-full animate-pulse"></span>
+        ONLINE
+      </div>
+      <button class="w-8 h-8 flex items-center justify-center border border-white/10 rounded hover:bg-white/5">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7" /></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- DASHBOARD CONTENT -->
+<main class="flex-grow max-w-7xl mx-auto w-full px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+  <!-- LEFT COLUMN: VISUALIZER -->
+  <section class="lg:col-span-8 flex flex-col gap-6">
+    
+    <!-- 3D STAGE -->
+    <div class="holo-card rounded-2xl p-0 relative group" id="stageContainer">
+      <div class="absolute top-4 left-4 z-10">
+        <h3 class="font-mono text-xs text-neonBlue border border-neonBlue/30 px-2 py-1 rounded bg-black/50 backdrop-blur">
+          ISO_VISUALIZER
+        </h3>
+      </div>
+      
+      <!-- The 3D World -->
+      <div class="iso-container" id="isoContainer">
+        <div class="iso-scene" id="isoScene">
+          
+          <!-- Base Layer: Awareness -->
+          <div class="iso-layer layer-1 group-hover:translate-z-[10px]">
+            <div class="layer-label text-blue-400">TRAFFIC_IN</div>
+            <div class="absolute inset-0 bg-blue-500/5 animate-pulse-glow"></div>
+          </div>
+
+          <!-- Mid Layer: Engagement -->
+          <div class="iso-layer layer-2 group-hover:translate-z-[80px]">
+            <div class="layer-label text-purple-400">ENGAGEMENT</div>
+          </div>
+
+          <!-- Top Layer: Impact -->
+          <div class="iso-layer layer-3 group-hover:translate-z-[150px]">
+            <div class="layer-label text-emerald-400">CONVERSION</div>
+            <div class="absolute inset-0 bg-emerald-500/10"></div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-neonBlue to-transparent opacity-20"></div>
+    </div>
+
+    <!-- DATA GRAPH -->
+    <div class="holo-card rounded-2xl p-6">
+      <div class="flex justify-between items-end mb-4">
+        <div>
+          <h3 class="font-sans font-bold text-lg text-white">Neural Analytics</h3>
+          <p class="font-mono text-xs text-slate-500">Real-time signal processing</p>
+        </div>
+        <div class="flex gap-2">
+           <span class="w-2 h-2 bg-blue-500 rounded-full"></span>
+           <span class="w-2 h-2 bg-emerald-500 rounded-full"></span>
+        </div>
+      </div>
+      <div class="h-[200px] w-full relative">
+        <canvas id="chart"></canvas>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- RIGHT COLUMN: CONTROLS & STATS -->
+  <aside class="lg:col-span-4 flex flex-col gap-6">
+
+    <!-- METRICS GRID -->
+    <div class="grid grid-cols-1 gap-4">
+      <!-- Clicks -->
+      <div class="holo-card p-5 rounded-xl border-l-4 border-l-blue-500">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="font-mono text-[10px] text-blue-400 mb-1">INPUT_SIGNALS</p>
+            <h2 id="c" class="text-3xl font-sans font-bold text-white">0</h2>
+          </div>
+          <div class="p-2 bg-blue-500/10 rounded text-blue-400">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Impacts -->
+      <div class="holo-card p-5 rounded-xl border-l-4 border-l-emerald-500">
+         <div class="flex justify-between items-start">
+          <div>
+            <p class="font-mono text-[10px] text-emerald-400 mb-1">SUCCESS_EVENTS</p>
+            <h2 id="s" class="text-3xl font-sans font-bold text-white">0</h2>
+          </div>
+          <div class="p-2 bg-emerald-500/10 rounded text-emerald-400">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rate -->
+      <div class="holo-card p-5 rounded-xl border-l-4 border-l-purple-500 relative overflow-hidden">
+        <div class="absolute right-0 top-0 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl -mr-8 -mt-8"></div>
+        <div class="relative z-10">
+          <p class="font-mono text-[10px] text-purple-400 mb-1">YIELD_RATE</p>
+          <div class="flex items-baseline gap-2">
+             <h2 id="v" class="text-3xl font-sans font-bold text-white">0%</h2>
+             <span class="text-xs text-slate-500 font-mono">EFFICIENCY</span>
+          </div>
+          <!-- Progress bar -->
+          <div class="w-full bg-white/5 h-1 mt-3 rounded-full overflow-hidden">
+            <div id="rateBar" class="h-full bg-gradient-to-r from-purple-500 to-pink-500 w-0 transition-all duration-500"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTROL PANEL -->
+    <div class="holo-card p-6 rounded-xl space-y-4">
+      <div class="border-b border-white/10 pb-2 mb-2">
+        <h4 class="font-mono text-xs text-slate-400 uppercase">Manual Overrides</h4>
+      </div>
+      
+      <button onclick="triggerClick()" class="w-full group relative overflow-hidden rounded bg-slate-800 p-4 border border-slate-700 hover:border-blue-500 transition-colors">
+        <div class="absolute inset-0 bg-blue-600/10 translate-x-[-100%] group-hover:translate-x-0 transition-transform duration-300"></div>
+        <div class="relative flex items-center justify-between">
+          <span class="font-bold text-sm tracking-wider">SIMULATE_TRAFFIC</span>
+          <span class="text-xs font-mono text-blue-400 opacity-50 group-hover:opacity-100">Click()</span>
+        </div>
+      </button>
+
+      <button onclick="triggerSuccess()" class="w-full group relative overflow-hidden rounded bg-slate-800 p-4 border border-slate-700 hover:border-emerald-500 transition-colors">
+        <div class="absolute inset-0 bg-emerald-600/10 translate-x-[-100%] group-hover:translate-x-0 transition-transform duration-300"></div>
+        <div class="relative flex items-center justify-between">
+          <span class="font-bold text-sm tracking-wider text-emerald-100">EXECUTE_CONVERSION</span>
+          <span class="text-xs font-mono text-emerald-400 opacity-50 group-hover:opacity-100">Success()</span>
+        </div>
+      </button>
+    </div>
+
+    <!-- LOGS -->
+    <div class="holo-card p-4 rounded-xl flex-grow flex flex-col min-h-[150px]">
+      <p class="font-mono text-[10px] text-slate-500 mb-2">SYSTEM_LOGS</p>
+      <div id="logs" class="flex-1 overflow-hidden relative font-mono text-[10px] space-y-1">
+        <div class="text-slate-600">waiting for input...</div>
+      </div>
+    </div>
+
+  </aside>
+
+</main>
+
+<script>
+/* --- CONFIG & STATE --- */
+let clicks = 0;
+let success = 0;
+let particles = [];
+
+/* --- 3D TILT ENGINE --- */
+const container = document.getElementById('stageContainer');
+const scene = document.getElementById('isoScene');
+
+container.addEventListener('mousemove', (e) => {
+  const rect = container.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  
+  // Calculate percentage (-1 to 1)
+  const xPct = ((x / rect.width) - 0.5) * 2;
+  const yPct = ((y / rect.height) - 0.5) * 2;
+
+  // Rotate based on mouse
+  // Base rotation is rotateX(60deg) rotateZ(-45deg)
+  const rotateX = 60 - (yPct * 15);
+  const rotateZ = -45 + (xPct * 15);
+  const translateZ = 0; // Keeping base Z stable
+
+  scene.style.transform = `rotateX(${rotateX}deg) rotateZ(${rotateZ}deg) translateZ(${translateZ}px)`;
+});
+
+container.addEventListener('mouseleave', () => {
+  scene.style.transform = `rotateX(60deg) rotateZ(-45deg)`;
+});
+
+
+/* --- PARTICLES SYSTEM --- */
+function spawnParticle(type) {
+  const sceneEl = document.getElementById('isoScene');
+  const particle = document.createElement('div');
+  
+  // Random start position within base layer area
+  // Since layers are shifted, we approximate
+  const startX = Math.random() * 200 - 20; 
+  const startY = Math.random() * 200 - 20;
+  
+  particle.className = 'particle';
+  particle.style.left = startX + 'px';
+  particle.style.top = startY + 'px';
+  particle.style.transform = 'translateZ(0px)';
+  
+  if (type === 'click') {
+    particle.style.background = '#3b82f6';
+    particle.style.boxShadow = '0 0 10px #3b82f6';
+  } else {
+    particle.style.background = '#10b981';
+    particle.style.boxShadow = '0 0 15px #10b981';
+  }
+
+  sceneEl.appendChild(particle);
+
+  // Animate
+  const targetZ = type === 'click' ? 60 : 150; // To middle or top
+  const duration = 1000;
+  const startTime = performance.now();
+
+  function animate(time) {
+    const elapsed = time - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    
+    // Ease out
+    const ease = 1 - Math.pow(1 - progress, 3);
+    
+    const currentZ = ease * targetZ;
+    particle.style.transform = `translateZ(${currentZ}px)`;
+    
+    // Fade out near end
+    if (progress > 0.8) {
+      particle.style.opacity = 1 - ((progress - 0.8) * 5);
+    }
+
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      particle.remove();
+    }
+  }
+  
+  requestAnimationFrame(animate);
+}
+
+
+/* --- CHART --- */
+const ctx = document.getElementById('chart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: Array(20).fill(''),
+    datasets: [
+      {
+        label: 'Traffic',
+        data: Array(20).fill(0),
+        borderColor: '#3b82f6',
+        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+        borderWidth: 2,
+        tension: 0.4,
+        fill: true,
+        pointRadius: 0
+      },
+      {
+        label: 'Impact',
+        data: Array(20).fill(0),
+        borderColor: '#10b981',
+        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+        borderWidth: 2,
+        tension: 0.4,
+        fill: true,
+        pointRadius: 0
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { display: false },
+      y: { 
+        display: true, 
+        grid: { color: 'rgba(255,255,255,0.05)' },
+        ticks: { color: '#64748b', font: {family: 'JetBrains Mono'} }
+      }
+    },
+    animation: { duration: 0 }
+  }
+});
+
+
+/* --- LOGIC --- */
+function log(msg, type='info') {
+  const logs = document.getElementById('logs');
+  const line = document.createElement('div');
+  const color = type === 'success' ? 'text-emerald-400' : 'text-blue-400';
+  const timestamp = new Date().toLocaleTimeString('en-US',{hour12:false});
+  
+  line.innerHTML = `<span class="text-slate-600">[${timestamp}]</span> <span class="${color}">${msg}</span>`;
+  logs.prepend(line);
+  
+  if (logs.children.length > 8) logs.lastElementChild.remove();
+}
+
+function updateUI() {
+  document.getElementById("c").innerText = clicks;
+  document.getElementById("s").innerText = success;
+  
+  const rate = clicks ? ((success/clicks)*100).toFixed(1) : 0;
+  document.getElementById("v").innerText = rate + "%";
+  document.getElementById("rateBar").style.width = Math.min(rate, 100) + "%";
+
+  // Update Chart
+  const clickData = chart.data.datasets[0].data;
+  const successData = chart.data.datasets[1].data;
+  
+  clickData.shift();
+  clickData.push(clicks);
+  
+  successData.shift();
+  successData.push(success);
+  
+  chart.update();
+}
+
+function triggerClick() {
+  clicks++;
+  spawnParticle('click');
+  log('New traffic signal detected', 'info');
+  updateUI();
+  
+  // Highlight Layer 1
+  const l1 = document.querySelector('.layer-1');
+  l1.style.borderColor = '#60a5fa';
+  l1.style.boxShadow = '0 0 30px rgba(59, 130, 246, 0.5)';
+  setTimeout(() => {
+    l1.style.borderColor = '';
+    l1.style.boxShadow = '';
+  }, 300);
+}
+
+function triggerSuccess() {
+  if (success < clicks) {
+    success++;
+    spawnParticle('success');
+    log('CONVERSION EVENT CONFIRMED', 'success');
+    updateUI();
+    
+    // Highlight Layer 3
+    const l3 = document.querySelector('.layer-3');
+    l3.style.borderColor = '#34d399';
+    l3.style.boxShadow = '0 0 50px rgba(16, 185, 129, 0.8)';
+    setTimeout(() => {
+      l3.style.borderColor = '';
+      l3.style.boxShadow = '';
+    }, 500);
+  } else {
+    log('ERROR: No active traffic to convert', 'info');
+  }
+}
+
+// Init loop for chart movement (simulated live feed)
+setInterval(() => {
+  // Slowly decay graph if no activity to show movement
+  // or just push same values to keep line moving
+  const clickData = chart.data.datasets[0].data;
+  const successData = chart.data.datasets[1].data;
+  
+  clickData.shift();
+  clickData.push(clicks);
+  successData.shift();
+  successData.push(success);
+  chart.update();
+}, 1000);
+
+</script>
+<!-- Code injected by live-server -->
+<script>
+	// <![CDATA[  <-- For SVG support
+	if ('WebSocket' in window) {
+		(function () {
+			function refreshCSS() {
+				var sheets = [].slice.call(document.getElementsByTagName("link"));
+				var head = document.getElementsByTagName("head")[0];
+				for (var i = 0; i < sheets.length; ++i) {
+					var elem = sheets[i];
+					var parent = elem.parentElement || head;
+					parent.removeChild(elem);
+					var rel = elem.rel;
+					if (elem.href && typeof rel != "string" || rel.length == 0 || rel.toLowerCase() == "stylesheet") {
+						var url = elem.href.replace(/(&|\?)_cacheOverride=\d+/, '');
+						elem.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_cacheOverride=' + (new Date().valueOf());
+					}
+					parent.appendChild(elem);
+				}
+			}
+			var protocol = window.location.protocol === 'http:' ? 'ws://' : 'wss://';
+			var address = protocol + window.location.host + window.location.pathname + '/ws';
+			var socket = new WebSocket(address);
+			socket.onmessage = function (msg) {
+				if (msg.data == 'reload') window.location.reload();
+				else if (msg.data == 'refreshcss') refreshCSS();
+			};
+			if (sessionStorage && !sessionStorage.getItem('IsThisFirstTime_Log_From_LiveServer')) {
+				console.log('Live reload enabled.');
+				sessionStorage.setItem('IsThisFirstTime_Log_From_LiveServer', true);
+			}
+		})();
+	}
+	else {
+		console.error('Upgrade your browser. This Browser is NOT supported WebSocket for Live-Reloading.');
+	}
+	// ]]>
+</script>
+</body>
+</html>
